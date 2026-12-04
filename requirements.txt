@@ -1,0 +1,5 @@
+# Phase 1 (data generation)
+numpy>=1.26
+pandas>=2.1
+# Later phases (cleaning, EDA, ML, loading to PostgreSQL) will add:
+# scikit-learn, matplotlib, seaborn, jupyter, sqlalchemy, psycopg2-binary

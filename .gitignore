@@ -2,6 +2,7 @@
 data/raw/*
 data/ground_truth/*
 data/processed/*
+data/features/*
 !data/**/.gitkeep
 
 # Python

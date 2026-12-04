@@ -4,4 +4,5 @@ pandas>=2.1
 # Phase 2 notebook
 matplotlib>=3.8
 jupyter>=1.0
-# Later phases will add: scikit-learn
+# Phase 4: ML models
+scikit-learn>=1.4

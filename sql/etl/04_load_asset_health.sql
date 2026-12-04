@@ -7,8 +7,9 @@
 
    Loads condition features and the composite health score (model_version
    'health-v1'). failure_probability_7d, recommended_action and
-   expected_cost_avoided_usd stay NULL until the Phase 4 models fill them.
-   Re-runnable: replaces all rows of model_version 'health-v1'.
+   expected_cost_avoided_usd stay NULL until 05_load_ml_outputs.sql fills them.
+   Re-runnable: empties and reloads the fact (re-run 05_load_ml_outputs.sql
+   afterwards to add the Phase 4 model outputs again).
    ============================================================================= */
 \set ON_ERROR_STOP on
 
@@ -22,7 +23,7 @@ CREATE TABLE stg.asset_health_daily (
 \copy stg.asset_health_daily FROM 'data/features/asset_health_daily.csv' WITH (FORMAT csv, HEADER true)
 
 BEGIN;
-DELETE FROM dw.fact_asset_risk_daily WHERE model_version = 'health-v1';
+TRUNCATE dw.fact_asset_risk_daily;
 
 INSERT INTO dw.fact_asset_risk_daily (asset_key, unit_key, date_key, running_hours, avg_load_mw,
        bearing_temp_dev_c, winding_temp_dev_c, top_oil_temp_dev_c, vibration_p95_mm_s, vibration_iso_zone,

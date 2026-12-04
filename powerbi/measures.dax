@@ -1,0 +1,383 @@
+// =============================================================================
+// Smart Power Plant Predictive Maintenance Platform
+// Deliverable 10: Power BI DAX (calculated columns + measures)
+//
+// Model: import from PostgreSQL schema dw (see docs/10_power_bi_dashboard.md).
+// Table names below are the Power BI table names after import; rename the
+// "dw fact_..." default names to these in Power Query.
+// Put all measures in an empty table called _Measures, in display folders as marked.
+// =============================================================================
+
+
+// -----------------------------------------------------------------------------
+// CALCULATED COLUMNS
+// -----------------------------------------------------------------------------
+
+// dim_date: split used everywhere the model is evaluated
+Model Period =
+IF ( dim_date[full_date] > DATE ( 2025, 11, 30 ), "Hold-out", "Training" )
+
+// fact_asset_risk_daily: alert flag at the Critical band
+Is Alert =
+IF ( fact_asset_risk_daily[failure_probability_7d] >= 0.30, 1, 0 )
+
+// fact_asset_risk_daily: did a forced outage of this asset get reported 1-7 days later?
+// ALL(<columns>) instead of the whole table avoids a circular dependency with the
+// calculated columns on fact_maintenance_work_order below.
+Failed Within 7d =
+VAR a = fact_asset_risk_daily[asset_key]
+VAR d = RELATED ( dim_date[full_date] )
+RETURN
+    IF (
+        COUNTROWS (
+            FILTER (
+                ALL (
+                    fact_maintenance_work_order[asset_key],
+                    fact_maintenance_work_order[is_forced_outage],
+                    fact_maintenance_work_order[reported_ts]
+                ),
+                fact_maintenance_work_order[asset_key] = a
+                    && fact_maintenance_work_order[is_forced_outage] = TRUE ()
+                    && fact_maintenance_work_order[reported_ts] >= d + 1
+                    && fact_maintenance_work_order[reported_ts] < d + 8
+            )
+        ) > 0,
+        1,
+        0
+    )
+
+// fact_asset_risk_daily: health band (Phase 3) for colouring and slicing
+Health Band =
+SWITCH (
+    TRUE (),
+    ISBLANK ( fact_asset_risk_daily[health_score] ), "No recent run",
+    fact_asset_risk_daily[health_score] < 40, "Critical",
+    fact_asset_risk_daily[health_score] < 60, "Alert",
+    fact_asset_risk_daily[health_score] < 80, "Watch",
+    "Good"
+)
+
+// fact_maintenance_work_order: highest model probability in the 7 days before the failure was reported.
+// date_key is YYYYMMDD, so a key range is a date range.
+Max Prob 7d Before =
+VAR a = fact_maintenance_work_order[asset_key]
+VAR r = DATE ( YEAR ( fact_maintenance_work_order[reported_ts] ), MONTH ( fact_maintenance_work_order[reported_ts] ), DAY ( fact_maintenance_work_order[reported_ts] ) )
+VAR k1 = VALUE ( FORMAT ( r - 7, "YYYYMMDD" ) )
+VAR k2 = VALUE ( FORMAT ( r - 1, "YYYYMMDD" ) )
+RETURN
+    IF (
+        fact_maintenance_work_order[is_forced_outage],
+        MAXX (
+            FILTER (
+                ALL (
+                    fact_asset_risk_daily[asset_key],
+                    fact_asset_risk_daily[date_key],
+                    fact_asset_risk_daily[failure_probability_7d]
+                ),
+                fact_asset_risk_daily[asset_key] = a
+                    && fact_asset_risk_daily[date_key] >= k1
+                    && fact_asset_risk_daily[date_key] <= k2
+            ),
+            fact_asset_risk_daily[failure_probability_7d]
+        )
+    )
+
+// fact_maintenance_work_order: was this forced outage warned (Critical alert in the 7 days before)?
+Warned By Model =
+IF ( fact_maintenance_work_order[Max Prob 7d Before] >= 0.30, 1, 0 )
+
+// fact_maintenance_work_order: days between the first Critical alert (in the 7 days before) and the failure
+Warning Lead Days =
+VAR a = fact_maintenance_work_order[asset_key]
+VAR r = DATE ( YEAR ( fact_maintenance_work_order[reported_ts] ), MONTH ( fact_maintenance_work_order[reported_ts] ), DAY ( fact_maintenance_work_order[reported_ts] ) )
+VAR k1 = VALUE ( FORMAT ( r - 7, "YYYYMMDD" ) )
+VAR k2 = VALUE ( FORMAT ( r - 1, "YYYYMMDD" ) )
+VAR firstKey =
+    MINX (
+        FILTER (
+            ALL (
+                fact_asset_risk_daily[asset_key],
+                fact_asset_risk_daily[date_key],
+                fact_asset_risk_daily[failure_probability_7d]
+            ),
+            fact_asset_risk_daily[asset_key] = a
+                && fact_asset_risk_daily[failure_probability_7d] >= 0.30
+                && fact_asset_risk_daily[date_key] >= k1
+                && fact_asset_risk_daily[date_key] <= k2
+        ),
+        fact_asset_risk_daily[date_key]
+    )
+VAR firstDate = DATE ( INT ( firstKey / 10000 ), MOD ( INT ( firstKey / 100 ), 100 ), MOD ( firstKey, 100 ) )
+RETURN
+    IF ( NOT ISBLANK ( firstKey ), INT ( r - firstDate ) )
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Production & availability          (folder: 1 Production)
+// -----------------------------------------------------------------------------
+MWh Generated = SUM ( fact_production_daily[mwh_generated] )
+
+Period Hours = SUM ( fact_production_daily[period_hours] )
+
+Service Hours = SUM ( fact_production_daily[service_hours] )
+
+Available Hours = SUM ( fact_production_daily[available_hours] )
+
+Forced Outage Hours = SUM ( fact_production_daily[forced_outage_hours] )
+
+Planned Outage Hours = SUM ( fact_production_daily[planned_outage_hours] )
+
+Forced Outage Rate =
+DIVIDE ( [Forced Outage Hours], [Service Hours] + [Forced Outage Hours] )
+
+Availability Factor = DIVIDE ( [Available Hours], [Period Hours] )
+
+Capacity Factor =
+DIVIDE (
+    [MWh Generated],
+    SUMX ( fact_production_daily, fact_production_daily[net_capacity_mw] * fact_production_daily[period_hours] )
+)
+
+Load Cycles = SUM ( fact_production_daily[load_cycles] )
+
+Unit Starts = SUM ( fact_production_daily[unit_starts] )
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Maintenance & cost                  (folder: 2 Maintenance)
+// -----------------------------------------------------------------------------
+Maintenance Cost = SUM ( fact_maintenance_work_order[total_cost_usd] )
+
+Work Orders = COUNTROWS ( fact_maintenance_work_order )
+
+Forced Outages =
+CALCULATE ( COUNTROWS ( fact_maintenance_work_order ), fact_maintenance_work_order[is_forced_outage] = TRUE () )
+
+Forced Outage Repair Cost =
+CALCULATE ( [Maintenance Cost], fact_maintenance_work_order[is_forced_outage] = TRUE () )
+
+Dispatch Penalties = SUM ( fact_maintenance_work_order[dispatch_penalty_usd] )
+
+MWh Lost (Forced) =
+CALCULATE ( SUM ( fact_maintenance_work_order[mwh_lost] ), fact_maintenance_work_order[is_forced_outage] = TRUE () )
+
+Cost of Unreliability = [Forced Outage Repair Cost] + [Dispatch Penalties]
+
+Maintenance Cost per MWh = DIVIDE ( [Maintenance Cost], [MWh Generated] )
+
+Cost of Unreliability per MWh = DIVIDE ( [Cost of Unreliability], [MWh Generated] )
+
+Reactive Cost Share =
+DIVIDE (
+    CALCULATE ( [Maintenance Cost], dim_maintenance_type[maintenance_strategy] = "Reactive" ),
+    [Maintenance Cost]
+)
+
+Predictive Cost Share =
+DIVIDE (
+    CALCULATE ( [Maintenance Cost], dim_maintenance_type[maintenance_strategy] = "Predictive" ),
+    [Maintenance Cost]
+)
+
+MTTR (h) =
+CALCULATE (
+    AVERAGE ( fact_maintenance_work_order[repair_duration_hrs] ),
+    fact_maintenance_work_order[is_forced_outage] = TRUE ()
+)
+
+Running Hours = SUM ( fact_asset_risk_daily[running_hours] )
+
+MTBF (running h) = DIVIDE ( [Running Hours], [Forced Outages] )
+
+Cost per Failure = DIVIDE ( [Cost of Unreliability], [Forced Outages] )
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Power quality & reliability tests   (folder: 3 Quality)
+// -----------------------------------------------------------------------------
+Tests = COUNTROWS ( fact_reliability_test )
+
+Defective Tests =
+CALCULATE ( COUNTROWS ( fact_reliability_test ), fact_reliability_test[is_defect] = TRUE () )
+
+Defect Rate = DIVIDE ( [Defective Tests], [Tests] )
+
+Power Quality Defect Rate =
+CALCULATE ( [Defect Rate], dim_reliability_test[test_type_code] = "POWER_QUALITY" )
+
+Avg THD % = AVERAGE ( fact_reliability_test[thd_pct] )
+
+Max TDCG ppm = MAX ( fact_reliability_test[tdcg_ppm] )
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Asset risk (answers "which assets fail next")   (folder: 4 Risk)
+// "Latest" = the last scored day inside the current date selection.
+// -----------------------------------------------------------------------------
+Latest Scored Date Key =
+CALCULATE (
+    MAX ( fact_asset_risk_daily[date_key] ),
+    NOT ISBLANK ( fact_asset_risk_daily[failure_probability_7d] ),
+    ALLSELECTED ( dim_asset )
+)
+
+Latest Scored Date =
+LOOKUPVALUE ( dim_date[full_date], dim_date[date_key], [Latest Scored Date Key] )
+
+Failure Probability 7d =
+VAR d = [Latest Scored Date Key]
+RETURN
+    CALCULATE ( MAX ( fact_asset_risk_daily[failure_probability_7d] ), fact_asset_risk_daily[date_key] = d )
+
+Health Score =
+VAR d = [Latest Scored Date Key]
+RETURN
+    CALCULATE ( MAX ( fact_asset_risk_daily[health_score] ), fact_asset_risk_daily[date_key] = d )
+
+Failure Probability 7d (7 days ago) =
+VAR d = [Latest Scored Date]
+VAR k = VALUE ( FORMAT ( d - 7, "YYYYMMDD" ) )
+RETURN
+    CALCULATE (
+        MAX ( fact_asset_risk_daily[failure_probability_7d] ),
+        fact_asset_risk_daily[date_key] = k,
+        REMOVEFILTERS ( dim_date )
+    )
+
+Risk Change vs 7d = [Failure Probability 7d] - [Failure Probability 7d (7 days ago)]
+
+Risk Rank =
+IF (
+    NOT ISBLANK ( [Failure Probability 7d] ),
+    RANKX ( ALLSELECTED ( dim_asset[asset_id] ), [Failure Probability 7d], , DESC, DENSE )
+)
+
+Risk Band =
+VAR p = [Failure Probability 7d]
+RETURN
+    SWITCH ( TRUE (), ISBLANK ( p ), "Not scored", p >= 0.30, "Critical", p >= 0.10, "High", p >= 0.03, "Elevated", "Low" )
+
+Main Driver =
+VAR d = [Latest Scored Date Key]
+RETURN
+    CALCULATE ( MAX ( fact_asset_risk_daily[health_main_driver] ), fact_asset_risk_daily[date_key] = d )
+
+Recommended Action =
+VAR d = [Latest Scored Date Key]
+RETURN
+    CALCULATE ( MAX ( fact_asset_risk_daily[recommended_action] ), fact_asset_risk_daily[date_key] = d )
+
+Recommended Start =
+VAR d = [Latest Scored Date Key]
+RETURN
+    CALCULATE ( MAX ( fact_asset_risk_daily[recommended_start_date] ), fact_asset_risk_daily[date_key] = d )
+
+Expected Saving =
+VAR d = [Latest Scored Date Key]
+RETURN
+    CALCULATE ( SUM ( fact_asset_risk_daily[expected_cost_avoided_usd] ), fact_asset_risk_daily[date_key] = d )
+
+Assets Critical =
+COUNTROWS ( FILTER ( VALUES ( dim_asset[asset_id] ), [Failure Probability 7d] >= 0.30 ) )
+
+Assets High or Critical =
+COUNTROWS ( FILTER ( VALUES ( dim_asset[asset_id] ), [Failure Probability 7d] >= 0.10 ) )
+
+Fleet Avg Health Score =
+AVERAGEX ( VALUES ( dim_asset[asset_id] ), [Health Score] )
+
+Open Actions =
+COUNTROWS (
+    FILTER ( VALUES ( dim_asset[asset_id] ), [Recommended Action] IN { "INSPECT", "INTERVENE", "DEFER_TO_PLANNED_OUTAGE" } )
+)
+
+// Daily series (for trend lines): average over the assets in context on each day
+Avg Failure Probability (daily) = AVERAGE ( fact_asset_risk_daily[failure_probability_7d] )
+
+Avg Health Score (daily) = AVERAGE ( fact_asset_risk_daily[health_score] )
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Failure prediction accuracy (KPI)  (folder: 5 Model accuracy)
+// Use with dim_date[Model Period] = "Hold-out" for honest numbers.
+// -----------------------------------------------------------------------------
+Scored Asset-Days =
+CALCULATE ( COUNTROWS ( fact_asset_risk_daily ), NOT ISBLANK ( fact_asset_risk_daily[failure_probability_7d] ) )
+
+Alert Days = CALCULATE ( COUNTROWS ( fact_asset_risk_daily ), fact_asset_risk_daily[Is Alert] = 1 )
+
+Pre-failure Days =
+CALCULATE (
+    COUNTROWS ( fact_asset_risk_daily ),
+    fact_asset_risk_daily[Failed Within 7d] = 1,
+    NOT ISBLANK ( fact_asset_risk_daily[failure_probability_7d] )
+)
+
+True Alert Days =
+CALCULATE (
+    COUNTROWS ( fact_asset_risk_daily ),
+    fact_asset_risk_daily[Is Alert] = 1,
+    fact_asset_risk_daily[Failed Within 7d] = 1
+)
+
+Alert Precision = DIVIDE ( [True Alert Days], [Alert Days] )
+
+Recall (days) = DIVIDE ( [True Alert Days], [Pre-failure Days] )
+
+F1 Score = DIVIDE ( 2 * [Alert Precision] * [Recall (days)], [Alert Precision] + [Recall (days)] )
+
+// Event-level KPI: share of forced outages that were warned in the 7 days before.
+// Uses the work order's start date (active relationship); filter Model Period = Hold-out.
+Failures Warned =
+CALCULATE ( [Forced Outages], fact_maintenance_work_order[Warned By Model] = 1 )
+
+Failure Hit Rate = DIVIDE ( [Failures Warned], [Forced Outages] )
+
+Avg Warning Lead (days) =
+CALCULATE (
+    AVERAGE ( fact_maintenance_work_order[Warning Lead Days] ),
+    fact_maintenance_work_order[Warned By Model] = 1
+)
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Maintenance policy back-test        (folder: 6 Scheduler)
+// Source: dw.ml_policy_backtest (one row per policy, not related to the dims).
+// -----------------------------------------------------------------------------
+Policy Total Cost = SUM ( ml_policy_backtest[total_cost_usd] )
+
+Policy Failures Averted = SUM ( ml_policy_backtest[averted] )
+
+Actual Cost (hold-out) =
+CALCULATE ( [Policy Total Cost], ml_policy_backtest[policy] = "Actual history" )
+
+ML Policy Cost =
+CALCULATE ( [Policy Total Cost], ml_policy_backtest[policy] = "ML-optimised policy" )
+
+ML Policy Saving = [Actual Cost (hold-out)] - [ML Policy Cost]
+
+ML Policy Saving % = DIVIDE ( [ML Policy Saving], [Actual Cost (hold-out)] )
+
+Saving vs Actual % =
+DIVIDE ( [Actual Cost (hold-out)] - [Policy Total Cost], [Actual Cost (hold-out)] )
+
+
+// -----------------------------------------------------------------------------
+// MEASURES: Formatting helpers                  (folder: 7 Format)
+// Use with conditional formatting > Field value. Status colours are reserved for
+// status and always sit next to the band label, never colour alone.
+// -----------------------------------------------------------------------------
+Risk Band Color =
+SWITCH ( [Risk Band], "Critical", "#dc3c3d", "High", "#f18a59", "Elevated", "#fbb315", "Low", "#0aac23", "#c2c2c2" )
+
+Health Band Color =
+VAR h = [Health Score]
+RETURN
+    SWITCH ( TRUE (), ISBLANK ( h ), "#c2c2c2", h < 40, "#dc3c3d", h < 60, "#f18a59", h < 80, "#fbb315", "#0aac23" )
+
+Risk Band Icon =
+SWITCH ( [Risk Band], "Critical", "▲ Critical", "High", "▲ High", "Elevated", "● Elevated", "Low", "✓ Low", "– Not scored" )
+
+Dashboard Subtitle =
+"Data as of " & FORMAT ( [Latest Scored Date], "d mmm yyyy" ) & "  ·  " & [Assets Critical] & " critical, "
+    & [Assets High or Critical] - [Assets Critical] & " high-risk assets"

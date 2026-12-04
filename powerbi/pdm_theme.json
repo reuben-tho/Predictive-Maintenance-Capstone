@@ -1,0 +1,30 @@
+{
+  "name": "Smart Power Plant PdM",
+  "dataColors": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"],
+  "good": "#0aac23",
+  "neutral": "#fbb315",
+  "bad": "#dc3c3d",
+  "maximum": "#dc3c3d",
+  "center": "#fbb315",
+  "minimum": "#0aac23",
+  "foreground": "#191919",
+  "foregroundNeutralSecondary": "#666666",
+  "background": "#ffffff",
+  "backgroundLight": "#f6f6f6",
+  "tableAccent": "#257de0",
+  "textClasses": {
+    "title": { "fontFace": "Segoe UI Semibold", "fontSize": 12, "color": "#191919" },
+    "label": { "fontFace": "Segoe UI", "fontSize": 9, "color": "#666666" },
+    "callout": { "fontFace": "Segoe UI Semibold", "fontSize": 26, "color": "#191919" }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "border": [{ "show": false }],
+        "title": [{ "alignment": "left" }],
+        "valueAxis": [{ "gridlineColor": { "solid": { "color": "#e7e7e7" } } }],
+        "categoryAxis": [{ "gridlineShow": false }]
+      }
+    }
+  }
+}

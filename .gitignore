@@ -1,0 +1,17 @@
+# Generated data: reproducible with `python src/generate_data.py` (seed 42)
+data/raw/*
+data/ground_truth/*
+data/processed/*
+!data/**/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Models and local artifacts
+models/*.pkl
+*.pbix.bak
+.DS_Store

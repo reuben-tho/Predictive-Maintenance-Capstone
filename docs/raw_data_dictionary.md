@@ -37,7 +37,7 @@ The answer key lives in `data/ground_truth/` and **must not be used as a model i
 | pressure_tag | text | What `process_pressure_bar` means for this asset (see SCADA below) |
 | commission_date | date | In-service date |
 | criticality | text | `A` = failure trips the unit; `B` = redundant (pumps: losing one derates the unit to 60%) |
-| iso_10816_group | text | ISO 10816-3 machine group, used for vibration zones |
+| iso_10816_group | text | ISO 10816-3 machine group (Group 1 large machines, Group 3 pumps), used for vibration zones |
 
 ## 2. `failure_mode_catalog.csv`
 

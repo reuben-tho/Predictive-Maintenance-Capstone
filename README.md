@@ -9,8 +9,8 @@ End-to-end capstone project for **power generation reliability**: predict which 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Problem statement, architecture & data flow diagrams, star schema, synthetic data generator | Done |
-| 2 | Data cleaning, Data Quality Report, Source-to-Target mapping, warehouse load, SQL analytics | Next |
-| 3 | EDA, feature engineering, Asset Health Score | |
+| 2 | Data cleaning, Data Quality Report, Source-to-Target mapping, warehouse load, SQL analytics | Done |
+| 3 | EDA, feature engineering, Asset Health Score | Next |
 | 4 | ML: failure prediction + maintenance scheduling, evaluation report | |
 | 5 | Power BI dashboard + DAX, presentation, executive summary, recommendations | |
 
@@ -21,11 +21,11 @@ End-to-end capstone project for **power generation reliability**: predict which 
 | 1 | Problem Statement | [docs/01_problem_statement.md](docs/01_problem_statement.md) |
 | 2 | Architecture Diagram (Mermaid) | [docs/02_architecture_diagram.md](docs/02_architecture_diagram.md) |
 | 3 | Data Flow Diagram (Mermaid) | [docs/03_data_flow_diagram.md](docs/03_data_flow_diagram.md) |
-| 4 | Data Quality Report | Phase 2 |
-| 5 | Source-to-Target Mapping | Phase 2 |
+| 4 | Data Quality Report | [docs/04_data_quality_report.md](docs/04_data_quality_report.md) |
+| 5 | Source-to-Target Mapping | [docs/05_source_to_target_mapping.md](docs/05_source_to_target_mapping.md) |
 | 6 | Star Schema (SQL DDL + Mermaid ERD) | [docs/06_star_schema.md](docs/06_star_schema.md), [sql/ddl/01_create_star_schema.sql](sql/ddl/01_create_star_schema.sql) |
-| 7 | SQL Scripts | Phase 2 |
-| 8 | Python Notebooks / scripts | [src/generate_data.py](src/generate_data.py) (data generation); rest in Phases 2-4 |
+| 7 | SQL Scripts (load, KPIs, Health Score, failure analytics) | [docs/07_sql_analytics.md](docs/07_sql_analytics.md), [sql/](sql/) |
+| 8 | Python Notebooks / scripts | [src/generate_data.py](src/generate_data.py), [src/clean_data.py](src/clean_data.py), [notebooks/02_data_cleaning_and_quality.ipynb](notebooks/02_data_cleaning_and_quality.ipynb); EDA and ML in Phases 3-4 |
 | 9-13 | ML Evaluation, Power BI, Presentation, Executive Summary, Recommendations | Phases 4-5 |
 
 Raw file layouts, the built-in failure physics and the list of injected data-quality flaws are in [docs/raw_data_dictionary.md](docs/raw_data_dictionary.md).
@@ -37,15 +37,20 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-python src/generate_data.py          # ~5 seconds; writes data/raw and data/ground_truth
-python src/generate_data.py --help   # --seed, --start, --end, --out
+python src/generate_data.py          # ~5 s; writes data/raw and data/ground_truth
+python src/clean_data.py             # ~10 s; writes data/processed (+ DQ issue log and scorecard)
 ```
 
-Create the warehouse schema (PostgreSQL 14+):
+Build and load the warehouse (PostgreSQL 14+), **from the repository root**:
 
 ```bash
 createdb powerplant_pdm
 psql -d powerplant_pdm -f sql/ddl/01_create_star_schema.sql
+psql -d powerplant_pdm -f sql/etl/02_create_staging.sql
+psql -d powerplant_pdm -f sql/etl/03_load_warehouse.sql
+psql -d powerplant_pdm -f sql/analytics/10_kpi_views.sql
+psql -d powerplant_pdm -f sql/analytics/11_health_score.sql
+psql -d powerplant_pdm -f sql/analytics/12_failure_analysis.sql
 ```
 
 Generated CSVs are not committed (the SCADA file is ~34 MB). The generator is deterministic, so the same seed always produces the same data.
@@ -67,8 +72,12 @@ Generated CSVs are not committed (the SCADA file is ~34 MB). The generator is de
 ```
 docs/                 deliverable documents (Markdown + Mermaid)
 sql/ddl/              warehouse DDL
+sql/etl/              staging + warehouse load
+sql/analytics/        KPI views, health score, failure analytics
 src/generate_data.py  synthetic data generator
+src/clean_data.py     data-quality checks and cleaning
 data/raw/             generated source CSVs (git-ignored)
-data/ground_truth/    simulator answer key, never used as model input (git-ignored)
-notebooks/            Phases 2-4
+data/processed/       cleaned CSVs, DQ issue log, profile, scorecard (git-ignored)
+data/ground_truth/    simulator answer key, used only for grading (git-ignored)
+notebooks/            Jupyter walkthroughs (Phase 2 cleaning; EDA and ML to follow)
 ```

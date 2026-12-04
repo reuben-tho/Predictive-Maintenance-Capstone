@@ -147,7 +147,7 @@ CREATE TABLE fact_sensor_reading_hourly (
     process_pressure_bar   NUMERIC(7,2),
     ambient_temp_c         NUMERIC(5,2),
     vibration_iso_zone     CHAR(1),                           -- A / B / C / D (rotating assets only)
-    dq_issue_code          VARCHAR(20),                       -- NULL = clean; e.g. DROPOUT, OUTLIER, STUCK, UOM_FIX
+    dq_issue_code          VARCHAR(60),                       -- NULL = clean; pipe-separated codes, e.g. DUPLICATE_RESOLVED|IMPUTED
     is_imputed             BOOLEAN      NOT NULL DEFAULT FALSE,
     CONSTRAINT uq_sensor_asset_ts UNIQUE (asset_key, reading_ts),
     CONSTRAINT ck_sensor_state CHECK (operating_state IN ('RUNNING','STANDBY','OUTAGE')),
@@ -180,6 +180,7 @@ CREATE TABLE fact_maintenance_work_order (
     dispatch_penalty_usd   NUMERIC(14,2) NOT NULL DEFAULT 0,
     component_replaced     VARCHAR(60),
     is_forced_outage       BOOLEAN      NOT NULL,
+    dq_issue_code          VARCHAR(60),                       -- cleaning lineage, NULL = clean
     CONSTRAINT ck_wo_dates CHECK (end_ts IS NULL OR end_ts >= start_ts),
     CONSTRAINT ck_wo_costs CHECK (total_cost_usd IS NULL OR total_cost_usd >= 0)
 );
@@ -199,6 +200,7 @@ CREATE TABLE fact_production_daily (
     derated_hours          SMALLINT     NOT NULL,
     unit_starts            SMALLINT     NOT NULL,
     load_cycles            SMALLINT     NOT NULL,
+    dq_issue_code          VARCHAR(60),                       -- e.g. RECONSTRUCTED_FROM_SCADA
     PRIMARY KEY (unit_key, date_key),
     CONSTRAINT ck_prod_hours CHECK (available_hours BETWEEN 0 AND 24
                                     AND service_hours <= available_hours
@@ -227,6 +229,7 @@ CREATE TABLE fact_reliability_test (
     defect_type            VARCHAR(30),
     is_defect              BOOLEAN      NOT NULL,             -- WARN or FAIL
     is_triggered_test      BOOLEAN      NOT NULL DEFAULT FALSE,
+    dq_issue_code          VARCHAR(60),
     CONSTRAINT ck_test_result CHECK (test_result IN ('PASS','WARN','FAIL'))
 );
 

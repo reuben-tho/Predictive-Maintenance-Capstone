@@ -124,7 +124,7 @@ TYPE_SPECS = {
     "GSU": dict(fail_rate=0.55, repair_h=(120, 720), pm_cost=(1.5e3, 6e3),
                 po_cost=(4e4, 1.5e5), cbm_cost=(2e4, 1.2e5), fo_cost=(8e5, 4.0e6), criticality="A", iso_group="n/a (static equipment)"),
     "BFP": dict(fail_rate=1.4, repair_h=(24, 120), pm_cost=(1e3, 5e3),
-                po_cost=(6e4, 2.0e5), cbm_cost=(1e4, 6e4), fo_cost=(8e4, 4.0e5), criticality="B", iso_group="Group 2 (medium, 15-300 kW)"),
+                po_cost=(6e4, 2.0e5), cbm_cost=(1e4, 6e4), fo_cost=(8e4, 4.0e5), criticality="B", iso_group="Group 3 (pump, separate driver)"),
 }
 
 # Failure modes and their signal effects at full severity (s = 1).
@@ -793,7 +793,8 @@ def inject_scada_flaws(df: pd.DataFrame, rng, tl: Timeline) -> tuple[pd.DataFram
     m["scada_random_null_cells"] = cnt
 
     # 2) sensor dropouts (comms loss): blocks of 2-36 h; 20% exported as -9999 sentinels
-    blocks = sentinel_blocks = rows_hit = 0
+    blocks = sentinel_blocks = 0
+    hit_rows: set[int] = set()
     for i, (asset_id, _, _) in enumerate(ASSETS):
         for _ in range(rng.poisson(5)):
             length = int(rng.integers(2, 37))
@@ -809,10 +810,10 @@ def inject_scada_flaws(df: pd.DataFrame, rng, tl: Timeline) -> tuple[pd.DataFram
                 df.loc[idx, SENSOR_COLS] = np.nan
                 df.loc[idx, "operating_state"] = None
             blocks += 1
-            rows_hit += length
+            hit_rows.update(idx.tolist())
     m["scada_dropout_blocks"] = blocks
     m["scada_dropout_blocks_as_sentinel_-9999"] = sentinel_blocks
-    m["scada_dropout_rows"] = rows_hit
+    m["scada_dropout_rows"] = len(hit_rows)  # unique rows (blocks can overlap)
 
     # 3) stuck / flat-lined vibration sensors
     stuck = []

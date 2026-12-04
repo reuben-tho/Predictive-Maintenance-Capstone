@@ -8,13 +8,14 @@
 - **`dim_unit` is the conformed plant/unit slicer.** Every fact carries `unit_key`, so one Power BI slicer filters sensors, work orders, production, tests and risk together. Asset-level facts also carry `asset_key`.
 - **Surrogate keys** on all dimensions. Key `0` is the "Unknown / Not applicable" member (for example, preventive work orders point at `failure_mode_key = 0`).
 - **`dim_asset` is SCD Type 2 ready** (`effective_from`, `effective_to`, `is_current`) so a component swap or re-rating can be tracked without rewriting history.
+- **Data lineage on every fact.** `dq_issue_code` records which cleaning rules touched a row (for example `UOM_F_TO_C`, `RECONSTRUCTED_FROM_SCADA`), so Power BI can filter or flag repaired data.
 - **Degenerate dimensions** (`work_order_id`, `report_id`, `outage_id`) stay on the facts for drill-through.
 - **`fact_asset_risk_daily`** is the ML output table (Phases 3-4) and directly answers *"Which power plant assets are most likely to fail next?"*
 
 | Fact table | Grain | Source | Main measures | Approx. rows |
 |---|---|---|---|---|
-| `fact_sensor_reading_hourly` | asset x hour | SCADA / IoT | load MW, RPM, bearing temp, shaft vibration, winding temp, top-oil temp, pressure, ambient | 472k |
-| `fact_maintenance_work_order` | one work order | CMMS | duration, labor / parts / total cost, MWh lost, dispatch penalty | 310 |
+| `fact_sensor_reading_hourly` | asset x hour | SCADA / IoT | load MW, RPM, bearing temp, shaft vibration, winding temp, top-oil temp, pressure, ambient | 473k |
+| `fact_maintenance_work_order` | one work order | CMMS | duration, labor / parts / total cost, MWh lost, dispatch penalty | 308 |
 | `fact_production_daily` | unit x day | Production | MWh, service / available / outage / derated hours, starts, load cycles | 5.1k |
 | `fact_reliability_test` | one test report | Quality lab | THD, voltage deviation, DGA gases, oil dielectric, insulation IR / PI, result, defect flag | 4.0k |
 | `fact_asset_risk_daily` | asset x day | ML models | health score, 7-day failure probability, risk band, fleet rank, recommended action | 19.7k |
@@ -156,6 +157,7 @@ erDiagram
         numeric mwh_lost
         numeric dispatch_penalty_usd
         boolean is_forced_outage
+        varchar dq_issue_code
     }
     fact_production_daily {
         smallint unit_key PK,FK
@@ -170,6 +172,7 @@ erDiagram
         smallint derated_hours
         smallint unit_starts
         smallint load_cycles
+        varchar dq_issue_code
     }
     fact_reliability_test {
         int reliability_test_key PK
@@ -187,6 +190,7 @@ erDiagram
         numeric polarization_index
         varchar test_result
         boolean is_defect
+        varchar dq_issue_code
     }
     fact_asset_risk_daily {
         smallint asset_key PK,FK

@@ -15,7 +15,8 @@
    where it was back-tested day by day. recommended_action stays NULL on days the
    asset was not considered (outside the back-test year, in outage, or in the
    30-day hold after a recommended repair).
-   Also creates two reporting views used by Power BI:
+   Also loads dw.ml_policy_backtest (back-test cost by policy) and creates two
+   reporting views used by Power BI:
        dw.vw_next_to_fail        fleet ranking on the latest scored day
        dw.vw_maintenance_plan    open recommendations (anything other than RUN)
    Re-runnable.
@@ -39,6 +40,15 @@ CREATE TABLE stg.maintenance_recommendations_daily (
     e_run NUMERIC, e_inspect NUMERIC, e_intervene NUMERIC, expected_saving_usd NUMERIC
 );
 \copy stg.maintenance_recommendations_daily FROM 'data/models/maintenance_recommendations_daily.csv' WITH (FORMAT csv, HEADER true)
+
+-- Model 2 back-test: one row per policy (small reference table for the dashboard)
+DROP TABLE IF EXISTS dw.ml_policy_backtest;
+CREATE TABLE dw.ml_policy_backtest (
+    policy VARCHAR(30) PRIMARY KEY, forced_outages INTEGER, averted INTEGER, interventions INTEGER,
+    interventions_unneeded INTEGER, inspections INTEGER, forced_cost_remaining_usd NUMERIC(14,0),
+    intervention_cost_usd NUMERIC(14,0), inspection_cost_usd NUMERIC(14,0), total_cost_usd NUMERIC(14,0)
+);
+\copy dw.ml_policy_backtest FROM 'data/models/scheduler_backtest_policy.csv' WITH (FORMAT csv, HEADER true)
 
 BEGIN;
 -- Model 1: probability, band and rank (rows already exist from the Phase 3 load)

@@ -46,7 +46,7 @@ Outputs (data/models/)
   maintenance_recommendations_daily.csv  action, start date and expected saving per asset-day
   maintenance_plan_latest.csv         plan for the last day of data (the "what do we do now" list)
   maintenance_plan_example.csv        plan for an example hold-out day (25 Aug 2026)
-  scheduler_backtest.json             cost comparison of the policies
+  scheduler_backtest.json             cost comparison of the policies (+ scheduler_backtest_policy.csv)
   scheduler_backtest_events.csv       every forced outage: averted or not, and by which policy
 
 Usage:
@@ -351,6 +351,12 @@ def main():
         planned_window_days=PLANNED_WINDOW_DAYS, min_action_probability=MIN_ACTION_PROB),
         actual_history=actual, health_score_policy=s_hs, ml_optimised_policy=s_ml)
     (out / "scheduler_backtest.json").write_text(json.dumps(summary, indent=2, default=float))
+    pol = pd.DataFrame([dict(policy=k, **{c: v.get(c) for c in [
+        "forced_outages", "averted", "interventions", "interventions_unneeded", "inspections",
+        "forced_cost_remaining_usd", "intervention_cost_usd", "inspection_cost_usd", "total_cost_usd"]})
+        for k, v in [("Actual history", actual), ("Health-score policy", s_hs), ("ML-optimised policy", s_ml)]])
+    pol["interventions_unneeded"] = pol["interventions_unneeded"].astype("Int64")
+    pol.to_csv(out / "scheduler_backtest_policy.csv", index=False, float_format="%.0f")
     ev = fo_ml[["work_order_id", "asset_id", "reported_ts", "failure_mode_code", "c_total", "averted"]].rename(
         columns={"averted": "averted_by_ml_policy", "c_total": "forced_cost_usd"})
     ev["averted_by_health_policy"] = ev.work_order_id.isin(set(fo_hs.loc[fo_hs.averted, "work_order_id"]))

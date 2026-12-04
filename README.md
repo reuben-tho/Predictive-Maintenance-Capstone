@@ -12,7 +12,7 @@ End-to-end capstone project for **power generation reliability**: predict which 
 | 2 | Data cleaning, Data Quality Report, Source-to-Target mapping, warehouse load, SQL analytics | Done |
 | 3 | EDA, feature engineering, Asset Health Score | Done |
 | 4 | ML: failure prediction + maintenance scheduling, evaluation report | Done |
-| 5 | Power BI dashboard + DAX, presentation, executive summary, recommendations | |
+| 5 | Power BI dashboard + DAX, presentation, executive summary, recommendations | Done |
 
 ## Deliverables
 
@@ -27,7 +27,10 @@ End-to-end capstone project for **power generation reliability**: predict which 
 | 7 | SQL Scripts (load, KPIs, Health Score, failure analytics) | [docs/07_sql_analytics.md](docs/07_sql_analytics.md), [sql/](sql/) |
 | 8 | Python Notebooks / scripts | [src/generate_data.py](src/generate_data.py), [src/clean_data.py](src/clean_data.py), [src/features.py](src/features.py), [notebooks/02_data_cleaning_and_quality.ipynb](notebooks/02_data_cleaning_and_quality.ipynb), [notebooks/03_eda.ipynb](notebooks/03_eda.ipynb), [notebooks/04_feature_engineering.ipynb](notebooks/04_feature_engineering.ipynb), [src/model_failure_prediction.py](src/model_failure_prediction.py), [src/model_maintenance_scheduler.py](src/model_maintenance_scheduler.py), [notebooks/05_ml_models.ipynb](notebooks/05_ml_models.ipynb); EDA, features and Asset Health Score write-up in [docs/08_eda_and_feature_engineering.md](docs/08_eda_and_feature_engineering.md) |
 | 9 | ML Evaluation Report | [docs/09_ml_evaluation_report.md](docs/09_ml_evaluation_report.md) |
-| 10-13 | Power BI, Presentation, Executive Summary, Recommendations | Phase 5 |
+| 10 | Power BI Dashboard (design + DAX) | [docs/10_power_bi_dashboard.md](docs/10_power_bi_dashboard.md), [powerbi/measures.dax](powerbi/measures.dax), [powerbi/pdm_theme.json](powerbi/pdm_theme.json) |
+| 11 | Final Presentation (18 slides + speaker notes) | [docs/11_final_presentation.md](docs/11_final_presentation.md) |
+| 12 | Executive Summary (2 pages) | [docs/12_executive_summary.md](docs/12_executive_summary.md) |
+| 13 | Business Recommendations & Roadmap | [docs/13_recommendations_and_roadmap.md](docs/13_recommendations_and_roadmap.md) |
 
 Raw file layouts, the built-in failure physics and the list of injected data-quality flaws are in [docs/raw_data_dictionary.md](docs/raw_data_dictionary.md).
 
@@ -90,4 +93,5 @@ data/features/        feature table, baselines, health score (git-ignored)
 data/models/          predictions, metrics, plans, back-test (git-ignored)
 data/ground_truth/    simulator answer key, used only for grading (git-ignored)
 notebooks/            Jupyter walkthroughs (cleaning, EDA, feature engineering, ML models)
+powerbi/              DAX measures and report theme
 ```

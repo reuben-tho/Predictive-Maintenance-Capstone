@@ -250,7 +250,7 @@ CREATE TABLE fact_asset_risk_daily (
     health_score           NUMERIC(5,2) CHECK (health_score BETWEEN 0 AND 100),
     health_main_driver     VARCHAR(12),                       -- thermal / vibration / trend / electrical / process / none
     failure_probability_7d NUMERIC(5,4) CHECK (failure_probability_7d BETWEEN 0 AND 1),
-    risk_band              VARCHAR(8),                        -- Low / Medium / High / Critical
+    risk_band              VARCHAR(10),                       -- Low / Elevated / High / Critical (Phase 4 model)
     fleet_risk_rank        SMALLINT,                          -- 1 = most likely to fail next
     recommended_action     VARCHAR(40),                       -- from the scheduling model
     recommended_start_date DATE,

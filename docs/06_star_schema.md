@@ -201,6 +201,7 @@ erDiagram
         numeric vibration_p95_mm_s
         char vibration_iso_zone
         numeric health_score "0-100"
+        varchar health_main_driver
         numeric failure_probability_7d
         varchar risk_band
         smallint fleet_risk_rank

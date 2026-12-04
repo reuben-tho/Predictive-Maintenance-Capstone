@@ -248,6 +248,7 @@ CREATE TABLE fact_asset_risk_daily (
     vibration_p95_mm_s     NUMERIC(6,2),
     vibration_iso_zone     CHAR(1),
     health_score           NUMERIC(5,2) CHECK (health_score BETWEEN 0 AND 100),
+    health_main_driver     VARCHAR(12),                       -- thermal / vibration / trend / electrical / process / none
     failure_probability_7d NUMERIC(5,4) CHECK (failure_probability_7d BETWEEN 0 AND 1),
     risk_band              VARCHAR(8),                        -- Low / Medium / High / Critical
     fleet_risk_rank        SMALLINT,                          -- 1 = most likely to fail next

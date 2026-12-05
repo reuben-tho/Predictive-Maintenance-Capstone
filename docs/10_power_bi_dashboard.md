@@ -34,6 +34,8 @@ Use **Get Data > PostgreSQL database**, server `localhost`, database `powerplant
 | `fact_sensor_reading_hourly` | 473,040 | Optional. Only needed for the hourly view on page 3. Keep the asset, unit, date and hour keys plus the sensor columns. |
 | `ml_policy_backtest` | 3 | back-test cost by policy (no relationships) |
 
+**Loading from the CSVs instead of PostgreSQL.** `powerbi_data.zip` holds the same tables as CSV files (named like the tables). Two columns contain empty cells, so Power Query loads them as text: `fact_asset_risk_daily[expected_cost_avoided_usd]` and `fact_asset_risk_daily[top_oil_temp_dev_c]`. In Power Query, select each one, set **Transform > Data type > Decimal number**, then **Close & Apply**. Also check that `is_forced_outage` and `is_defect` are True/False and `reported_ts` is Date/Time. With CSVs, `measures_query_view.dax` (all measures in one DEFINE block for DAX query view) and `calculated_columns.dax` (the 7 columns, ready to paste) are the quickest way in.
+
 Refresh: run the Python pipeline and the SQL load scripts, then refresh the dataset. In production this would be a scheduled refresh through a gateway, once a day after the overnight model run.
 
 ### 2.2 Relationships (star; every relationship is single-direction, one-to-many)
@@ -106,7 +108,7 @@ RETURN
 Risk Rank =
 IF (
     NOT ISBLANK ( [Failure Probability 7d] ),
-    RANKX ( ALLSELECTED ( dim_asset[asset_id] ), [Failure Probability 7d], , DESC, DENSE )
+    RANKX ( ALLSELECTED ( dim_asset ), [Failure Probability 7d], , DESC, DENSE )
 )
 
 Failure Hit Rate = DIVIDE ( [Failures Warned], [Forced Outages] )

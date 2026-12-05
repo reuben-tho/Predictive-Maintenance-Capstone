@@ -6,6 +6,8 @@
 // Table names below are the Power BI table names after import; rename the
 // "dw fact_..." default names to these in Power Query.
 // Put all measures in an empty table called _Measures, in display folders as marked.
+// Loading from CSV: set fact_asset_risk_daily[expected_cost_avoided_usd] and
+// [top_oil_temp_dev_c] to Decimal number in Power Query (empty cells load as text).
 // =============================================================================
 
 
@@ -92,7 +94,7 @@ VAR a = fact_maintenance_work_order[asset_key]
 VAR r = DATE ( YEAR ( fact_maintenance_work_order[reported_ts] ), MONTH ( fact_maintenance_work_order[reported_ts] ), DAY ( fact_maintenance_work_order[reported_ts] ) )
 VAR k1 = VALUE ( FORMAT ( r - 7, "YYYYMMDD" ) )
 VAR k2 = VALUE ( FORMAT ( r - 1, "YYYYMMDD" ) )
-VAR firstKey =
+VAR alertKey =
     MINX (
         FILTER (
             ALL (
@@ -107,9 +109,9 @@ VAR firstKey =
         ),
         fact_asset_risk_daily[date_key]
     )
-VAR firstDate = DATE ( INT ( firstKey / 10000 ), MOD ( INT ( firstKey / 100 ), 100 ), MOD ( firstKey, 100 ) )
+VAR alertDate = DATE ( INT ( alertKey / 10000 ), MOD ( INT ( alertKey / 100 ), 100 ), MOD ( alertKey, 100 ) )
 RETURN
-    IF ( NOT ISBLANK ( firstKey ), INT ( r - firstDate ) )
+    IF ( NOT ISBLANK ( alertKey ), INT ( r - alertDate ) )
 
 
 // -----------------------------------------------------------------------------
@@ -249,7 +251,7 @@ Risk Change vs 7d = [Failure Probability 7d] - [Failure Probability 7d (7 days a
 Risk Rank =
 IF (
     NOT ISBLANK ( [Failure Probability 7d] ),
-    RANKX ( ALLSELECTED ( dim_asset[asset_id] ), [Failure Probability 7d], , DESC, DENSE )
+    RANKX ( ALLSELECTED ( dim_asset ), [Failure Probability 7d], , DESC, DENSE )
 )
 
 Risk Band =

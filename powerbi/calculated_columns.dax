@@ -1,0 +1,122 @@
+// =============================================================================
+// The 7 calculated columns. Add them in this order, BEFORE the measures file.
+//
+// For each one: in Table view (or the Data pane), click the table named below,
+// then Table tools > New column. Delete the text that appears in the formula bar,
+// paste everything between the two dashed lines, and press Enter.
+// Order matters: 'Warned By Model' uses 'Max Prob 7d Before', so add that one first.
+//
+// If a column shows an error, check these data types (Table view > click the column > Column tools > Data type):
+//   is_forced_outage = True/False, reported_ts = Date/Time, date_key and asset_key = Whole number.
+// Also set fact_asset_risk_daily[expected_cost_avoided_usd] and [top_oil_temp_dev_c] to Decimal number
+// in Power Query: their empty cells make them load as text from the CSVs.
+// =============================================================================
+
+// 1. Table: dim_date    Column: Model Period
+// ------------------------------------------------------------------ paste from here
+Model Period =
+IF ( dim_date[full_date] > DATE ( 2025, 11, 30 ), "Hold-out", "Training" )
+// ------------------------------------------------------------------ to here
+
+// 2. Table: fact_asset_risk_daily    Column: Is Alert
+// ------------------------------------------------------------------ paste from here
+Is Alert =
+IF ( fact_asset_risk_daily[failure_probability_7d] >= 0.30, 1, 0 )
+// ------------------------------------------------------------------ to here
+
+// 3. Table: fact_asset_risk_daily    Column: Failed Within 7d
+// ------------------------------------------------------------------ paste from here
+Failed Within 7d =
+VAR a = fact_asset_risk_daily[asset_key]
+VAR d = RELATED ( dim_date[full_date] )
+RETURN
+    IF (
+        COUNTROWS (
+            FILTER (
+                ALL (
+                    fact_maintenance_work_order[asset_key],
+                    fact_maintenance_work_order[is_forced_outage],
+                    fact_maintenance_work_order[reported_ts]
+                ),
+                fact_maintenance_work_order[asset_key] = a
+                    && fact_maintenance_work_order[is_forced_outage] = TRUE ()
+                    && fact_maintenance_work_order[reported_ts] >= d + 1
+                    && fact_maintenance_work_order[reported_ts] < d + 8
+            )
+        ) > 0,
+        1,
+        0
+    )
+// ------------------------------------------------------------------ to here
+
+// 4. Table: fact_asset_risk_daily    Column: Health Band
+// ------------------------------------------------------------------ paste from here
+Health Band =
+SWITCH (
+    TRUE (),
+    ISBLANK ( fact_asset_risk_daily[health_score] ), "No recent run",
+    fact_asset_risk_daily[health_score] < 40, "Critical",
+    fact_asset_risk_daily[health_score] < 60, "Alert",
+    fact_asset_risk_daily[health_score] < 80, "Watch",
+    "Good"
+)
+// ------------------------------------------------------------------ to here
+
+// 5. Table: fact_maintenance_work_order    Column: Max Prob 7d Before
+// ------------------------------------------------------------------ paste from here
+Max Prob 7d Before =
+VAR a = fact_maintenance_work_order[asset_key]
+VAR r = DATE ( YEAR ( fact_maintenance_work_order[reported_ts] ), MONTH ( fact_maintenance_work_order[reported_ts] ), DAY ( fact_maintenance_work_order[reported_ts] ) )
+VAR k1 = VALUE ( FORMAT ( r - 7, "YYYYMMDD" ) )
+VAR k2 = VALUE ( FORMAT ( r - 1, "YYYYMMDD" ) )
+RETURN
+    IF (
+        fact_maintenance_work_order[is_forced_outage],
+        MAXX (
+            FILTER (
+                ALL (
+                    fact_asset_risk_daily[asset_key],
+                    fact_asset_risk_daily[date_key],
+                    fact_asset_risk_daily[failure_probability_7d]
+                ),
+                fact_asset_risk_daily[asset_key] = a
+                    && fact_asset_risk_daily[date_key] >= k1
+                    && fact_asset_risk_daily[date_key] <= k2
+            ),
+            fact_asset_risk_daily[failure_probability_7d]
+        )
+    )
+// ------------------------------------------------------------------ to here
+
+// 6. Table: fact_maintenance_work_order    Column: Warned By Model
+// ------------------------------------------------------------------ paste from here
+Warned By Model =
+IF ( fact_maintenance_work_order[Max Prob 7d Before] >= 0.30, 1, 0 )
+// ------------------------------------------------------------------ to here
+
+// 7. Table: fact_maintenance_work_order    Column: Warning Lead Days
+// ------------------------------------------------------------------ paste from here
+Warning Lead Days =
+VAR a = fact_maintenance_work_order[asset_key]
+VAR r = DATE ( YEAR ( fact_maintenance_work_order[reported_ts] ), MONTH ( fact_maintenance_work_order[reported_ts] ), DAY ( fact_maintenance_work_order[reported_ts] ) )
+VAR k1 = VALUE ( FORMAT ( r - 7, "YYYYMMDD" ) )
+VAR k2 = VALUE ( FORMAT ( r - 1, "YYYYMMDD" ) )
+VAR alertKey =
+    MINX (
+        FILTER (
+            ALL (
+                fact_asset_risk_daily[asset_key],
+                fact_asset_risk_daily[date_key],
+                fact_asset_risk_daily[failure_probability_7d]
+            ),
+            fact_asset_risk_daily[asset_key] = a
+                && fact_asset_risk_daily[failure_probability_7d] >= 0.30
+                && fact_asset_risk_daily[date_key] >= k1
+                && fact_asset_risk_daily[date_key] <= k2
+        ),
+        fact_asset_risk_daily[date_key]
+    )
+VAR alertDate = DATE ( INT ( alertKey / 10000 ), MOD ( INT ( alertKey / 100 ), 100 ), MOD ( alertKey, 100 ) )
+RETURN
+    IF ( NOT ISBLANK ( alertKey ), INT ( r - alertDate ) )
+// ------------------------------------------------------------------ to here
